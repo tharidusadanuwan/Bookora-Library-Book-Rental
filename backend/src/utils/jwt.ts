@@ -6,6 +6,8 @@ import { ApiError } from "./ApiError.js";
 export interface JwtPayload {
   sub: string;
   email: string;
+  aud?: string;
+  tokenVersion?: number;
   iat?: number;
   exp?: number;
 }
@@ -24,15 +26,28 @@ export function verifyToken(token: string): JwtPayload {
     const decoded = jwt.verify(token, env.JWT_SECRET, {
       algorithms: [ALLOWED_ALGORITHM],
     });
+
     if (typeof decoded !== "object" || decoded === null) {
-      throw ApiError.unauthorized("Invalid token", "TOKEN_INVALID");
+      throw ApiError.unauthorized(
+        "Invalid token",
+        "TOKEN_INVALID",
+      );
     }
+
     return decoded as JwtPayload;
   } catch (err) {
     if (err instanceof jwt.TokenExpiredError) {
-      throw ApiError.unauthorized("Token expired", "TOKEN_EXPIRED");
+      throw ApiError.unauthorized(
+        "Token expired",
+        "TOKEN_EXPIRED",
+      );
     }
+
     if (err instanceof ApiError) throw err;
-    throw ApiError.unauthorized("Invalid token", "TOKEN_INVALID");
+
+    throw ApiError.unauthorized(
+      "Invalid token",
+      "TOKEN_INVALID",
+    );
   }
 }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { Link, useNavigate } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 
 import {
   BookOpen,
@@ -14,9 +14,14 @@ import {
 import { AuthModal } from "../../components/auth/AuthModal";
 import { authApi } from "../../api/auth.api";
 import { authSession } from "../../api/auth.session";
+import { cartStore } from "../../store/cart.store";
 
 export const LoginPage = () => {
   const navigate = useNavigate();
+  const location = useLocation();
+
+  // Get the intended destination from state
+  const from = (location.state as { from?: Location })?.from?.pathname ?? "/";
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -59,8 +64,11 @@ export const LoginPage = () => {
         response.data.user,
       );
 
-      // Close login popup
-      navigate("/", { replace: true });
+      // Migrate guest cart to user cart
+      await cartStore.migrateGuestCart();
+
+      // Redirect to intended page or home
+      navigate(from, { replace: true });
 
     } catch (err) {
       setError(

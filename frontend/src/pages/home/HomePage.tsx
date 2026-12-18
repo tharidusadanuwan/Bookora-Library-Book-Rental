@@ -9,6 +9,14 @@ import {
   Play,
 } from "lucide-react";
 
+import { ExploreCategories } from "./components/ExploreCategories";
+
+import { NewArrivals } from "./components/NewArrivals";
+
+import { AuthorInsights } from "./components/AuthorInsights";
+
+import { HowItWorks } from "./components/HowItWorks";
+
 const features = [
   {
     icon: BookOpen,
@@ -346,18 +354,16 @@ export const HomePage = () => {
 
       {/* Rental Benefits Section */}
       <section
-        id="how-it-works"
         className="
-          relative
-          z-20
-          mx-auto
-          -mt-4
-          w-[92%]
-          max-w-[1320px]
-          scroll-mt-24
-          pb-6
-          md:w-[88%]
-        "
+    relative
+    z-20
+    mx-auto
+    -mt-4
+    w-[92%]
+    max-w-[1320px]
+    pb-6
+    md:w-[88%]
+  "
       >
         <div
           className="
@@ -437,6 +443,18 @@ export const HomePage = () => {
           )}
         </div>
       </section>
+
+      {/* Explore by Category */}
+      <ExploreCategories />
+
+      {/* New Arrivals */}
+      <NewArrivals />
+
+      {/* Author Insights Section */}
+      <AuthorInsights />
+
+      {/* How It Works */}
+      <HowItWorks />
 
     </main>
   );

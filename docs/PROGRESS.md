@@ -1,3 +1,22 @@
+## Phase 21: Nodemailer Rental Confirmation Email ✅
+
+- Installed `nodemailer` (runtime) and `@types/nodemailer` (dev).
+- Extended `backend/src/config/env.ts` with `EMAIL_ENABLED`, `SMTP_HOST`, `SMTP_PORT`, `SMTP_SECURE`, `SMTP_USER`, `SMTP_PASS`, `EMAIL_FROM_NAME`, `EMAIL_FROM_ADDRESS`.
+  - Email disabled by default (`EMAIL_ENABLED=false`).
+  - SMTP credentials required only when `EMAIL_ENABLED=true` (zod `superRefine`).
+  - Boolean env parsing handles `"false"`/`"true"` correctly — string `"false"` does not become `true`.
+  - SMTP port (587/465) and email address validation via zod.
+- Updated `backend/.env.example` with safe placeholders (no real credentials).
+- Updated `backend/src/config/logger.ts` to redact `SMTP_PASS`, `SMTP_USER`, `SMTP_HOST`.
+- Created `backend/src/config/email.ts` — reusable cached Nodemailer transporter, safe `verifyEmailTransporter()`, disabled email mode, no SMTP requirement for startup.
+- Created `backend/src/templates/rental-confirmation.template.ts` — responsive HTML + plain-text rental confirmation email with Bookora branding (#0e4b53 / #0f6e6a / #f5f7f8 / #c4d7d1), inline CSS, escaped dynamic content, currency formatted once from minor units to LKR, dates in Asia/Colombo timezone, pending-collection / active rental display.
+- Created `backend/src/services/email.service.ts` — `sendRentalConfirmationEmail()` returning `{ delivery: "sent"|"skipped"|"failed" }`, graceful disabled mode, no unhandled exceptions.
+- Updated `backend/src/routes/order.routes.ts` — best-effort confirmation email sent post-commit, only for new orders, never inside transaction, never breaks checkout on SMTP failure.
+- Created `backend/tests/unit/email.test.ts` — isolated unit tests covering template rendering, currency formatting, HTML escaping, pending collection content, active rental content, disabled email mode, and empty email skip.
+- Verified: `npm run typecheck`, `npm run build`, `npm run lint` (on changed files), targeted email unit tests all pass.
+- No database records modified, no sample data inserted, no seed scripts run, no real emails sent, no frontend changes.
+
+Status: Completed.
 # Project Progress
 
 ## Phase 01: Project Architecture and Planning
@@ -62,7 +81,7 @@ Status: Completed.
 ## Phase 05: Database Models and Indexes
 - [x] User model with unique normalized email index, required fields, passwordHash excluded from default queries
 - [x] Book model with category enum (Fiction/Non-Fiction/Academic/Comics), format Map with inventory validation, available ≤ total constraint
-- [x] Cart model with one cart per user, positive integer quantities (later fixed via pre-validate hook in Phase 06)
+- [x] Cart model with one cart per user, positive integer quantities
 - [x] Order model with orderItems snapshots, rental fee in LKR minor units, default 14-day rental period
 - [x] GridFS bucket config `bookCovers` ready
 
@@ -75,22 +94,28 @@ Status: Completed.
   - Book: verified categories (Fiction/Non-Fiction/Academic/Comics), formats Map (Hardcover/Paperback/E-Book via validation layer), inventory `available ≤ total`.
   - User: `passwordHash` has `select: false` + `toJSON` transform deleting it and `__v`; timestamps managed by Mongoose.
   - DB permission note: Atlas app user (`readWrite` on `bookora_db`) can ping/read but collection creation requires the `createCollection` privilege not included in the standard readWrite role on this cluster — ping/connectivity verified live in Phase 04; write paths deferred to admin-seeded collections in later phases. No live order/cart writes were used for unit tests (DB-independent).
+
 - [x] **Task 02 — Request validation** (`src/validators/request.validators.ts`, `src/middleware/validate.middleware.ts`):
   - Reusable Zod `validate({ body, query, params })` middleware; replaces `req.body/query/params` with parsed values; errors → `ApiError.badRequest("VALIDATION_ERROR")` with issue paths.
   - Schemas: `registerSchema`, `loginSchema` (email trimmed/lowercased), `objectIdSchema` (24-hex), `bookQuerySchema` (strict: search, category enum, format enum, availability `all|available`, page/limit with coercion), `cartItemSchema` (positive integer quantity), `paginationSchema`.
+
 - [x] **Task 03 — Password security** (`src/utils/password.ts`):
   - bcrypt `hashPassword`/`comparePassword` using `BCRYPT_SALT_ROUNDS` (default 12, range 10–15).
   - `validatePasswordPolicy`: ≥8 chars, ≤72 UTF-8 bytes (byte-length checked, multibyte-safe). Never logs passwords/hashes.
+
 - [x] **Task 04 — JWT** (`src/utils/jwt.ts`, `src/config/env.ts`):
   - Installed `jsonwebtoken@9.0.3` (+ `@types/jsonwebtoken`), `bcrypt@6.0.0` (+ `@types/bcrypt`).
   - Env: `JWT_SECRET` (≥32 chars, dev-only default), `JWT_EXPIRES_IN` (default `1h`), `BCRYPT_SALT_ROUNDS` (default 12).
   - `signToken`/`verifyToken` with explicit `HS256` allowlist; payload only `{ sub, email }`; `TokenExpiredError` → `TOKEN_EXPIRED`, others → `TOKEN_INVALID` (401). No passwords/hashes in claims.
+
 - [x] **Task 05 — Auth middleware** (`src/middleware/auth.middleware.ts`):
   - `requireAuth`: Bearer extraction, `TOKEN_MISSING`/`TOKEN_INVALID`/`TOKEN_EXPIRED` (401), validates `sub`+`email`, attaches `req.user = { userId, email }`. Strict TS via Express `Request` augmentation. No internal error leakage.
+
 - [x] **Task 06 — API security**:
   - Reused Helmet (CSP), CORS allowlist, 100kb body limits, global error handler (now redacts Mongo URIs + Zod issues), request-ID middleware, Pino logging (authorization/cookie/password/token/MONGO URI redacted).
   - Added `src/middleware/rate-limit.middleware.ts`: `authRateLimiter` (10 req / 15 min, draft-8 headers).
   - NoSQL-injection posture: all inputs pass through Zod before reaching services; queries must be built from explicitly allowed fields (documented contract for Phase 07+ services).
+
 - [x] **Task 07 — Tests** (`tests/health.test.ts`, 29 tests, DB-independent):
   - Validation: register/login schemas, book query coercion/defaults, strict unknown-param rejection.
   - Password: hash/compare round-trip, wrong password, min-length + 72-byte (incl. multibyte) policy, garbage hash.
@@ -101,5 +126,27 @@ Status: Completed.
 
 Status: Completed.
 
-## Phase 07: Customer Registration API
-- Not started
+## Database Protection (Permanent Safeguards)
+- [x] Inspected all test/seed/startup scripts that write to the database
+- [x] Identified root cause: `backend/tests/book.test.ts` inserted test books/categories into real `bookora_db` on every `npm test`
+- [x] Split tests into `tests/unit` (DB-free, runs by default) and `tests/integration` (opt-in, separate test DB)
+- [x] `npm run test` restricted to database-free unit tests via `--config jest.config.ts tests/unit`
+- [x] Added `npm run test:integration` (opt-in) with `jest.integration.config.ts`
+- [x] Added `tests/integration/setup.ts` fail-fast guard: refuses `bookora_db`, requires separate test DB, no fallback
+- [x] Added permanent database protection rules to root `CLAUDE.md`
+- [x] Verified: `typecheck` ✅, `lint` ✅, `build` ✅, unit tests run DB-free ✅
+
+Status: Completed.
+
+## Phase 19: Complete Checkout, Payment and Rental Order System
+- [x] 19A — Inspect existing implementation across backend and frontend
+- [x] 19B — Payment database model created with unique orderId, paymentReference, MOCK_CARD/CASH_ON_COLLECTION, PENDING/PAID/FAILED/REFUNDED status, and minor units
+- [x] 19C — Backend authoritative rental pricing configuration (`pricing.config.ts`) preserving 14-day rental period and minor units
+- [x] 19D — Checkout API (`POST /api/v1/orders/checkout`) with customer authentication, inventory validation, MongoDB transactions, atomic inventory deduction, payment creation, and cart clearing
+- [x] 19E — Customer checkout page (`CheckoutPage.tsx`) with payment method selection, loading spinner, error handling, and navigation to success page
+- [x] 19F — Order success page (`OrderSuccessPage.tsx`) connected to real order data displaying order ID, payment reference, payment method, status, books, and fee breakdown
+- [x] 19G — Customer and admin integration with order visibility and payment tracking
+- [x] 19H — Verified email integration and environment configuration
+- [x] 19I — Testing and verification completed across backend and frontend
+
+Status: Completed.

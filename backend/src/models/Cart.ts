@@ -1,62 +1,83 @@
-import mongoose, { Schema, Document } from "mongoose";
+import mongoose, {
+  Schema,
+  type HydratedDocument,
+  type Model,
+  type Types,
+} from "mongoose";
 
-export type CartDocument = Document & {
-  userId: mongoose.Types.ObjectId;
-  items: Array<{
-    bookId: mongoose.Types.ObjectId;
-    format: string;
-    quantity: number;
-  }>;
+export interface ICartItem {
+  bookId: Types.ObjectId;
+  format: string;
+  quantity: number;
+}
+
+export interface ICart {
+  userId: Types.ObjectId;
+  items: ICartItem[];
   createdAt: Date;
   updatedAt: Date;
-};
+}
 
-const cartSchema = new Schema<CartDocument>(
+export type CartDocument = HydratedDocument<ICart>;
+
+const cartItemSchema = new Schema<ICartItem>(
+  {
+    bookId: {
+      type: Schema.Types.ObjectId,
+      ref: "Book",
+      required: true,
+    },
+    format: {
+      type: String,
+      required: true,
+      trim: true,
+    },
+    quantity: {
+      type: Number,
+      required: true,
+      min: [1, "Quantity must be a positive integer"],
+      validate: {
+        validator: Number.isInteger,
+        message: "Quantity must be an integer",
+      },
+    },
+  },
+  { _id: false },
+);
+
+const cartSchema = new Schema<ICart>(
   {
     userId: {
       type: Schema.Types.ObjectId,
       ref: "User",
       required: true,
       unique: true,
+      immutable: true,
     },
-    items: [
-      {
-        bookId: {
-          type: Schema.Types.ObjectId,
-          ref: "Book",
-          required: true,
+    items: {
+      type: [cartItemSchema],
+      default: [],
+      validate: {
+        validator: function (items: ICartItem[]) {
+          const seen = new Set<string>();
+          for (const item of items) {
+            const key = `${item.bookId.toString()}|${item.format}`;
+            if (seen.has(key)) return false;
+            seen.add(key);
+          }
+          return true;
         },
-        format: {
-          type: String,
-          required: true,
-          enum: ["Hardcover", "Paperback", "E-Book"],
-        },
-        quantity: {
-          type: Number,
-          required: true,
-          min: [1, "Quantity must be a positive integer"],
-          validate: {
-            validator: (v: number) => Number.isInteger(v) && v > 0,
-            message: "Quantity must be a positive integer",
-          },
-        },
+        message: "Duplicate book format in cart",
       },
-    ],
+    },
   },
-  { timestamps: true },
+  {
+    timestamps: true,
+    collection: "carts",
+  },
 );
 
-cartSchema.pre("validate", function () {
-  const seen = new Set<string>();
-  for (const item of this.items ?? []) {
-    const key = `${item.bookId?.toString()}|${item.format}`;
-    if (seen.has(key)) {
-      throw new Error(
-        "Duplicate cart item: book and format combination already exists",
-      );
-    }
-    seen.add(key);
-  }
-});
 
-export default mongoose.model<CartDocument>("Cart", cartSchema);
+const Cart: Model<ICart> = mongoose.model<ICart>("Cart", cartSchema);
+
+export default Cart;

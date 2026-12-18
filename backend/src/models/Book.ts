@@ -1,10 +1,15 @@
-import mongoose, { Schema, Document } from "mongoose";
+import mongoose, {
+  Schema,
+  type Document,
+} from "mongoose";
 
 export type BookDocument = Document & {
   title: string;
   author: string;
   description: string;
-  category: "Fiction" | "Non-Fiction" | "Academic" | "Comics";
+  category: string;
+  categoryId?: mongoose.Types.ObjectId;
+  isActive: boolean;
   coverImageId?: mongoose.Types.ObjectId;
   formats: Map<string, FormatSchema>;
   createdAt: Date;
@@ -22,6 +27,7 @@ export type Book = Document<unknown, Record<string, unknown>, BookDocument> & {
     author: string;
     description: string;
     category: string;
+    categoryId?: string;
     coverImageId?: string;
     formats: Record<string, { totalCopies: number; availableCopies: number }>;
     _id: string;
@@ -69,7 +75,18 @@ const bookSchema = new Schema(
     },
     category: {
       type: String,
-      enum: ["Fiction", "Non-Fiction", "Academic", "Comics"],
+      required: true,
+      trim: true,
+      max: 100,
+    },
+    categoryId: {
+      type: Schema.Types.ObjectId,
+      ref: "Category",
+      default: null,
+    },
+    isActive: {
+      type: Boolean,
+      default: true,
       required: true,
     },
     coverImageId: {

@@ -4,6 +4,7 @@ export type UserDocument = Document & {
   name: string;
   email: string;
   passwordHash: string;
+  tokenVersion?: number;
   createdAt: Date;
   updatedAt: Date;
 };

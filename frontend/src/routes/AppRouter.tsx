@@ -15,6 +15,9 @@ import { CartPage } from "../pages/cart/CartPage";
 import { CheckoutPage } from "../pages/checkout/CheckoutPage";
 import { OrderSuccessPage } from "../pages/orders/OrderSuccessPage";
 import { NotFoundPage } from "../pages/orders/NotFoundPage";
+import { ProfilePage } from "../pages/profile/ProfilePage";
+import { MyRentalOrdersPage } from "../pages/orders/MyRentalOrdersPage";
+import { ProtectedRoute } from "../components/navigation/ProtectedRoute";
 
 const HomeWithAuth = () => {
   const [searchParams] = useSearchParams();
@@ -56,11 +59,19 @@ const router = createBrowserRouter([
       },
       {
         path: "/cart",
-        element: <CartPage />,
+        element: <ProtectedRoute><CartPage /></ProtectedRoute>,
       },
       {
         path: "/checkout",
-        element: <CheckoutPage />,
+        element: <ProtectedRoute><CheckoutPage /></ProtectedRoute>,
+      },
+      {
+        path: "/profile",
+        element: <ProtectedRoute><ProfilePage /></ProtectedRoute>,
+      },
+      {
+        path: "/my-rental-orders",
+        element: <ProtectedRoute><MyRentalOrdersPage /></ProtectedRoute>,
       },
       {
         path: "/orders/:id/success",
@@ -70,6 +81,11 @@ const router = createBrowserRouter([
         path: "*",
         element: <NotFoundPage />,
       },
+
+      {
+  path: "/orders/success/:id",
+  element: <OrderSuccessPage />,
+},
     ],
   },
 ]);

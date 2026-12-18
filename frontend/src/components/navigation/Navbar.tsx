@@ -16,19 +16,45 @@ import {
   UserRound,
   LogOut,
   Mail,
+  BookOpen as BookOpenIcon,
 } from "lucide-react";
 
 import { authSession } from "../../api/auth.session";
 import type { Customer } from "../../api/auth.api";
+import { useCart } from "../../hooks/useCart";
 
-const categories = [
-  "Fiction",
-  "Non-Fiction",
-  "Academic",
-  "Comics",
-];
+import { categoryApi } from "../../api/category.api";
+import type { Category } from "../../types/category.types";
+
 
 export const Navbar = () => {
+  const { totals } = useCart();
+  const cartCount = totals.totalItems;
+
+  const [categories, setCategories] = useState<Category[]>([]);
+  const [categoriesLoading, setCategoriesLoading] = useState(true);
+  const [categoriesError, setCategoriesError] = useState(false);
+
+  useEffect(() => {
+    const controller = new AbortController();
+
+    categoryApi
+      .getAll(controller.signal)
+      .then((data) => {
+        if (!controller.signal.aborted) {
+          setCategories(data);
+        }
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setCategoriesError(true);
+      })
+      .finally(() => {
+        if (!controller.signal.aborted) setCategoriesLoading(false);
+      });
+
+    return () => controller.abort();
+  }, []);
+
   const [open, setOpen] = useState(false);
   const [categoryOpen, setCategoryOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
@@ -45,6 +71,20 @@ export const Navbar = () => {
 
   const location = useLocation();
   const navigate = useNavigate();
+
+  useEffect(() => {
+    if (location.pathname !== "/") return;
+
+    const frame = requestAnimationFrame(() => {
+      if (location.hash === "#how-it-works") {
+        document.getElementById("how-it-works")?.scrollIntoView({ block: "start" });
+      } else if (!location.hash && !location.search) {
+        window.scrollTo({ top: 0, left: 0, behavior: "instant" });
+      }
+    });
+
+    return () => cancelAnimationFrame(frame);
+  }, [location.pathname, location.hash, location.key, location.search]);
 
   const isHome =
     location.pathname === "/" && !location.hash;
@@ -187,11 +227,9 @@ export const Navbar = () => {
 
           {/* Books */}
           <NavLink
-            to="/#books"
+            to="/books"
             onClick={closeMenus}
-            className={navClass(
-              location.hash === "#books",
-            )}
+            className={({ isActive }) => navClass(isActive)}
           >
             Books
           </NavLink>
@@ -237,32 +275,40 @@ export const Navbar = () => {
             {categoryOpen && (
               <div
                 id="category-dropdown"
-                className="absolute top-full left-0 mt-3 w-52 rounded-xl border border-[#c4d7d1] bg-white p-2 shadow-lg"
+                className="absolute top-full left-0 mt-3 max-h-[350px] w-64 overflow-y-auto rounded-xl border border-[#c4d7d1] bg-white p-2 shadow-lg"
               >
-                {categories.map((category) => (
-                  <NavLink
-                    key={category}
-                    to={`/?category=${encodeURIComponent(category)}#books`}
-                    onClick={closeMenus}
-                    className="block rounded-lg px-4 py-3 text-sm font-medium text-[#0e4b53] transition-colors hover:bg-[#c4d7d1]/40"
-                  >
-                    {category}
-                  </NavLink>
-                ))}
+                {categoriesLoading ? (
+                  <p className="px-4 py-3 text-sm text-neutral-500">Loading categories...</p>
+                ) : categoriesError ? (
+                  <p className="px-4 py-3 text-sm text-red-600">Unable to load categories.</p>
+                ) : categories.length === 0 ? (
+                  <p className="px-4 py-3 text-sm text-neutral-500">No categories available.</p>
+                ) : (
+                  categories.map((category) => (
+                    <NavLink
+                      key={category._id}
+                      to={`/books?category=${encodeURIComponent(category.name)}`}
+                      onClick={closeMenus}
+                      className="block rounded-lg px-4 py-3 text-sm font-medium text-[#0e4b53] transition-colors hover:bg-[#c4d7d1]/40"
+                    >
+                      {category.name}
+                    </NavLink>
+                  ))
+                )}
               </div>
             )}
           </div>
 
           {/* How It Works */}
           <NavLink
-            to="/#how-it-works"
-            onClick={closeMenus}
-            className={navClass(
-              location.hash === "#how-it-works",
-            )}
-          >
-            How It Works
-          </NavLink>
+  to="/#how-it-works"
+  onClick={closeMenus}
+  className={navClass(
+    location.pathname === "/" && location.hash === "#how-it-works",
+  )}
+>
+  How It Works
+</NavLink>
         </div>
 
         {/* ==================== RIGHT SIDE ACTIONS ==================== */}
@@ -271,7 +317,7 @@ export const Navbar = () => {
 
           {/* Search */}
           <NavLink
-            to="/#search"
+            to="/books"
             aria-label="Search books"
             title="Search books"
             onClick={closeMenus}
@@ -283,7 +329,7 @@ export const Navbar = () => {
           {/* Shopping Cart */}
           <NavLink
             to="/cart"
-            aria-label="Rental cart"
+            aria-label={`Rental cart, ${cartCount} books`}
             title="Rental cart"
             onClick={closeMenus}
             className={({ isActive }) =>
@@ -294,7 +340,14 @@ export const Navbar = () => {
               }`
             }
           >
-            <ShoppingCart className="h-6 w-6 lg:h-5 lg:w-5" />
+            <span className="relative inline-flex">
+              <ShoppingCart className="h-6 w-6 lg:h-5 lg:w-5" />
+              {cartCount > 0 && (
+                <span className="absolute -right-2 -top-2 flex h-5 min-w-5 items-center justify-center rounded-full bg-[#0f6e6a] px-1 text-[10px] font-bold text-white">
+                  {cartCount > 99 ? "99+" : cartCount}
+                </span>
+              )}
+            </span>
           </NavLink>
 
           {/* ==================== AUTHENTICATION ==================== */}
@@ -426,6 +479,43 @@ export const Navbar = () => {
                   {/* Account Menu */}
                   <div className="p-2">
 
+                    {/* My Profile */}
+                    <NavLink
+                      to="/profile"
+                      onClick={closeMenus}
+                      className="
+                        flex w-full items-center gap-3
+                        rounded-lg px-4 py-3
+                        text-left text-sm font-semibold
+                        text-[#0e4b53] transition-colors
+                        hover:bg-[#c4d7d1]/40
+                      "
+                    >
+                      <UserRound className="h-5 w-5" />
+
+                      My Profile
+                    </NavLink>
+
+                    {/* My Rental Orders */}
+                    <NavLink
+                      to="/my-rental-orders"
+                      onClick={closeMenus}
+                      className="
+                        flex w-full items-center gap-3
+                        rounded-lg px-4 py-3
+                        text-left text-sm font-semibold
+                        text-[#0e4b53] transition-colors
+                        hover:bg-[#c4d7d1]/40
+                      "
+                    >
+                      <BookOpenIcon className="h-5 w-5" />
+
+                      My Rental Orders
+                    </NavLink>
+
+                    {/* Divider */}
+                    <div className="border-t border-[#c4d7d1]/60 my-2" />
+
                     {/* Logout */}
                     <button
                       type="button"
@@ -534,11 +624,9 @@ export const Navbar = () => {
 
             {/* Books */}
             <NavLink
-              to="/#books"
+              to="/books"
               onClick={closeMenus}
-              className={navClass(
-                location.hash === "#books",
-              )}
+              className={({ isActive }) => navClass(isActive)}
             >
               Books
             </NavLink>
@@ -570,20 +658,24 @@ export const Navbar = () => {
                   border-l border-[#c4d7d1] pl-3
                 "
               >
-                {categories.map((category) => (
-                  <NavLink
-                    key={category}
-                    to={`/?category=${encodeURIComponent(category)}#books`}
-                    onClick={closeMenus}
-                    className="
-                      rounded-lg px-4 py-2.5
-                      text-sm text-[#0e4b53]
-                      hover:bg-[#c4d7d1]/40
-                    "
-                  >
-                    {category}
-                  </NavLink>
-                ))}
+                {categoriesLoading ? (
+                  <p className="px-4 py-3 text-sm text-neutral-500">Loading categories...</p>
+                ) : categoriesError ? (
+                  <p className="px-4 py-3 text-sm text-red-600">Unable to load categories.</p>
+                ) : categories.length === 0 ? (
+                  <p className="px-4 py-3 text-sm text-neutral-500">No categories available.</p>
+                ) : (
+                  categories.map((category) => (
+                    <NavLink
+                      key={category._id}
+                      to={`/books?category=${encodeURIComponent(category.name)}`}
+                      onClick={closeMenus}
+                      className="rounded-lg px-4 py-2.5 text-sm text-[#0e4b53] hover:bg-[#c4d7d1]/40"
+                    >
+                      {category.name}
+                    </NavLink>
+                  ))
+                )}
               </div>
             )}
 
@@ -592,7 +684,7 @@ export const Navbar = () => {
               to="/#how-it-works"
               onClick={closeMenus}
               className={navClass(
-                location.hash === "#how-it-works",
+                location.pathname === "/" && location.hash === "#how-it-works",
               )}
             >
               How It Works
@@ -600,7 +692,7 @@ export const Navbar = () => {
 
             {/* Mobile Search */}
             <NavLink
-              to="/#search"
+              to="/books"
               onClick={closeMenus}
               className="
                 flex items-center gap-3
@@ -645,6 +737,86 @@ export const Navbar = () => {
                   >
                     Register
                   </NavLink>
+                </div>
+              </>
+            )}
+
+            {/* Authenticated Customer Mobile Menu */}
+            {customer && (
+              <>
+                <div className="my-2 border-t border-[#c4d7d1]" />
+
+                <div className="bg-[#f5f7f8] p-4 rounded-xl">
+                  <div className="flex items-center gap-3">
+                    <div className="
+                      flex h-12 w-12 shrink-0
+                      items-center justify-center
+                      rounded-full bg-[#0f6e6a]
+                      text-white
+                    ">
+                      <UserRound strokeWidth={1.8} className="h-6 w-6" />
+                    </div>
+
+                    <div className="min-w-0 flex-1">
+                      <p className="truncate text-sm font-bold text-[#0e4b53]">
+                        {customer.name}
+                      </p>
+
+                      <p className="mt-1 text-xs text-neutral-500">
+                        Customer Account
+                      </p>
+                    </div>
+                  </div>
+
+                  <div className="mt-3 flex items-center gap-2 text-xs text-neutral-600">
+                    <Mail className="h-4 w-4 shrink-0 text-[#0f6e6a]" />
+                    <span className="truncate">{customer.email}</span>
+                  </div>
+                </div>
+
+                <div className="flex flex-col gap-1">
+                  <NavLink
+                    to="/profile"
+                    onClick={closeMenus}
+                    className="
+                      flex items-center gap-3
+                      rounded-lg px-4 py-3
+                      text-left text-sm font-semibold
+                      text-[#0e4b53] hover:bg-[#c4d7d1]/40
+                    "
+                  >
+                    <UserRound className="h-5 w-5" />
+                    My Profile
+                  </NavLink>
+
+                  <NavLink
+                    to="/my-rental-orders"
+                    onClick={closeMenus}
+                    className="
+                      flex items-center gap-3
+                      rounded-lg px-4 py-3
+                      text-left text-sm font-semibold
+                      text-[#0e4b53] hover:bg-[#c4d7d1]/40
+                    "
+                  >
+                    <BookOpenIcon className="h-5 w-5" />
+                    My Rental Orders
+                  </NavLink>
+
+                  <button
+                    type="button"
+                    onClick={handleLogout}
+                    className="
+                      flex w-full items-center gap-3
+                      rounded-lg px-4 py-3
+                      text-left text-sm font-semibold
+                      text-red-600 transition-colors
+                      hover:bg-red-50
+                    "
+                  >
+                    <LogOut className="h-5 w-5" />
+                    Logout
+                  </button>
                 </div>
               </>
             )}

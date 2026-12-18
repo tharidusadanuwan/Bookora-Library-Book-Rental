@@ -1,16 +1,22 @@
 import type { Config } from "jest";
 
-const config: Config = {
+const sharedTransform = {
+  "^.+\\.ts$": [
+    "ts-jest",
+    {
+      tsconfig: "<rootDir>/tsconfig.test.json",
+      useESM: true,
+    },
+  ],
+};
+
+export const unitConfig: Config = {
   preset: "ts-jest",
   testEnvironment: "node",
-  roots: ["<rootDir>/tests"],
+  // Default: database-free unit tests only. Never touches bookora_db.
+  roots: ["<rootDir>/tests/unit"],
   moduleFileExtensions: ["ts", "js", "json"],
-  transform: {
-    "^.+\\.ts$": [
-      "ts-jest",
-      { tsconfig: "<rootDir>/tsconfig.test.json", useESM: true },
-    ],
-  },
+  transform: sharedTransform,
   extensionsToTreatAsEsm: [".ts"],
   moduleNameMapper: {
     "^(\\.{1,2}/.*)\\.js$": "$1",
@@ -18,11 +24,7 @@ const config: Config = {
   collectCoverageFrom: ["src/**/*.ts"],
   coverageDirectory: "coverage",
   verbose: true,
-  globals: {
-    "ts-jest": {
-      useESM: true,
-    },
-  },
+  testTimeout: 30000,
 };
 
-export default config;
+export default unitConfig;

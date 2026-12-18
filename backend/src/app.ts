@@ -39,7 +39,7 @@ app.use(
 app.use(
   cors({
     origin: (origin, callback) => {
-      if (!origin || origin === env.CORS_ORIGIN) {
+      if (!origin || env.CORS_ORIGINS.includes(origin)) {
         callback(null, true);
       } else {
         // Not an error: simply withhold CORS permission headers.

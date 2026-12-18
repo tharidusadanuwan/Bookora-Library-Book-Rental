@@ -151,3 +151,112 @@ export async function getCurrentCustomer(
     user: toPublicUser(user),
   };
 }
+
+// Update customer profile
+export interface UpdateProfileInput {
+  name: string;
+  email: string;
+}
+
+export async function updateCustomerProfile(
+  userId: string,
+  input: UpdateProfileInput,
+): Promise<RegistrationResult> {
+  if (!/^[0-9a-f]{24}$/i.test(userId)) {
+    throw ApiError.unauthorized(
+      "Invalid user identity",
+      "TOKEN_INVALID",
+    );
+  }
+
+  const email = input.email.trim().toLowerCase();
+  const name = input.name.trim();
+
+  if (!name) {
+    throw ApiError.badRequest("Name is required", "VALIDATION_ERROR");
+  }
+
+  // Check if email is already taken by another user
+  const existingUser = await User.findOne({
+    email,
+    _id: { $ne: userId },
+  }).select("_id").lean();
+
+  if (existingUser) {
+    throw ApiError.conflict(
+      "A customer with this email already exists",
+      "EMAIL_ALREADY_EXISTS",
+    );
+  }
+
+  const user = await User.findByIdAndUpdate(
+    userId,
+    { name, email },
+    { new: true, runValidators: true },
+  );
+
+  if (!user) {
+    throw ApiError.unauthorized(
+      "Customer account not found",
+      "USER_NOT_FOUND",
+    );
+  }
+
+  return {
+    user: toPublicUser(user),
+  };
+}
+
+// Change customer password
+export interface ChangePasswordInput {
+  currentPassword: string;
+  newPassword: string;
+}
+
+export async function changeCustomerPassword(
+  userId: string,
+  input: ChangePasswordInput,
+): Promise<void> {
+  if (!/^[0-9a-f]{24}$/i.test(userId)) {
+    throw ApiError.unauthorized(
+      "Invalid user identity",
+      "TOKEN_INVALID",
+    );
+  }
+
+  const user = await User.findById(userId).select("+passwordHash");
+
+  if (!user) {
+    throw ApiError.unauthorized(
+      "Customer account not found",
+      "USER_NOT_FOUND",
+    );
+  }
+
+  const isCurrentPasswordValid = await comparePassword(
+    input.currentPassword,
+    user.passwordHash,
+  );
+
+  if (!isCurrentPasswordValid) {
+    throw ApiError.unauthorized(
+      "Current password is incorrect",
+      "INVALID_CURRENT_PASSWORD",
+    );
+  }
+
+  if (input.currentPassword === input.newPassword) {
+    throw ApiError.badRequest(
+      "New password must be different from current password",
+      "PASSWORD_UNCHANGED",
+    );
+  }
+
+  const passwordHash = await hashPassword(input.newPassword);
+
+  // Increment tokenVersion to invalidate existing tokens
+  user.passwordHash = passwordHash;
+  user.tokenVersion = (user.tokenVersion ?? 0) + 1;
+
+  await user.save();
+}
